@@ -1,0 +1,139 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { analyze, SAMPLE_TEXT, type AnalysisResult, type Feedback } from "@/lib/analyzer";
+import { cn } from "@/lib/utils";
+
+const tone = (score: number) => {
+  if (score >= 75) return { text: "text-success", bg: "bg-success", ring: "ring-success/30" };
+  if (score >= 50) return { text: "text-warning", bg: "bg-warning", ring: "ring-warning/30" };
+  return { text: "text-danger", bg: "bg-danger", ring: "ring-danger/30" };
+};
+
+const dotColor = (level: Feedback["level"]) =>
+  level === "good" ? "bg-success" : level === "warn" ? "bg-warning" : "bg-danger";
+
+const MetricCard = ({ label, score, hint }: { label: string; score: number; hint: string }) => {
+  const t = tone(score);
+  return (
+    <div className="rounded-xl border bg-card p-5 shadow-sm">
+      <div className="flex items-baseline justify-between">
+        <h3 className="text-sm font-medium text-muted-foreground">{label}</h3>
+        <span className={cn("text-2xl font-bold tabular-nums", t.text)}>{score}</span>
+      </div>
+      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted">
+        <div className={cn("h-full rounded-full transition-all", t.bg)} style={{ width: `${score}%` }} />
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground">{hint}</p>
+    </div>
+  );
+};
+
+const Index = () => {
+  const [text, setText] = useState("");
+  const [result, setResult] = useState<AnalysisResult | null>(null);
+
+  const handleAnalyze = () => setResult(analyze(text));
+  const handleSample = () => {
+    setText(SAMPLE_TEXT);
+    setResult(null);
+  };
+
+  const overallTone = result ? tone(result.overall) : null;
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="mx-auto max-w-4xl px-6 py-12 md:py-16">
+        <header className="mb-10">
+          <div className="mb-3 inline-block rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
+            ECO PRODUKT · Nástroj pre obsah
+          </div>
+          <h1 className="text-4xl font-bold tracking-tight text-foreground md:text-5xl">
+            AI Content Quality Checker
+          </h1>
+          <p className="mt-3 text-base text-muted-foreground md:text-lg">
+            Vlož text a získaj okamžité hodnotenie kvality – štruktúra, relevancia, GEO a čitateľnosť.
+          </p>
+        </header>
+
+        <section className="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+          <Textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Sem vlož text, ktorý chceš analyzovať..."
+            className="min-h-[220px] resize-y border-0 bg-transparent p-0 text-base shadow-none focus-visible:ring-0"
+          />
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-4">
+            <Button onClick={handleAnalyze} disabled={!text.trim()} size="lg">
+              Analyzovať
+            </Button>
+            <Button onClick={handleSample} variant="outline" size="lg">
+              Skúsiť ukážkový text
+            </Button>
+            <span className="ml-auto text-xs text-muted-foreground">
+              {text.trim() ? `${text.trim().split(/\s+/).length} slov` : "0 slov"}
+            </span>
+          </div>
+        </section>
+
+        {result && (
+          <section className="mt-10 space-y-8">
+            <div className="rounded-2xl border bg-card p-6 shadow-sm md:p-8">
+              <div className="flex flex-col items-start gap-6 md:flex-row md:items-center md:justify-between">
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">Celkové skóre</p>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className={cn("text-7xl font-bold tabular-nums leading-none", overallTone!.text)}>
+                      {result.overall}
+                    </span>
+                    <span className="text-2xl text-muted-foreground">/ 100</span>
+                  </div>
+                  <p className="mt-3 max-w-md text-sm text-foreground">{result.summary}</p>
+                </div>
+                <div className="grid grid-cols-3 gap-4 text-center md:gap-6">
+                  <div>
+                    <div className="text-2xl font-bold tabular-nums">{result.stats.words}</div>
+                    <div className="text-xs text-muted-foreground">slov</div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-bold tabular-nums">{result.stats.sentences}</div>
+                    <div className="text-xs text-muted-foreground">viet</div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-bold tabular-nums">{result.stats.paragraphs}</div>
+                    <div className="text-xs text-muted-foreground">odsekov</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <MetricCard label="Štruktúra" score={result.structure} hint="Odseky, dĺžka viet, logické členenie" />
+              <MetricCard label="Relevancia" score={result.relevance} hint="Slovná zásoba a výplnkové slová" />
+              <MetricCard label="GEO" score={result.geo} hint="Fakty, čísla, priame odpovede" />
+              <MetricCard label="Čitateľnosť" score={result.readability} hint="Flesch-Kincaid index" />
+            </div>
+
+            <div className="rounded-2xl border bg-card p-6 shadow-sm">
+              <h2 className="mb-4 text-lg font-semibold">Spätná väzba</h2>
+              <ul className="space-y-3">
+                {result.feedback.map((f, i) => (
+                  <li key={i} className="flex items-start gap-3">
+                    <span className={cn("mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full", dotColor(f.level))} />
+                    <span className="text-sm text-foreground">{f.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+
+        <footer className="mt-16 text-center text-xs text-muted-foreground">
+          Analýza prebieha lokálne v prehliadači · ECO PRODUKT
+        </footer>
+      </div>
+    </div>
+  );
+};
+
+export default Index;
